@@ -82,7 +82,7 @@ Single-row `fputcsv`/`fgetcsv` wrappers with the lib's separators
 hand-list nothing.
 
 ```bash
-./vendor/bin/phpunit --bootstrap tests/bootstrap.php tests/CsvTest.php
+./vendor/bin/phpunit --bootstrap tests/bootstrap.php tests/Dj_App_Core_Lib_Csv_Test.php
 ```
 
 ## Overriding

@@ -6,7 +6,7 @@
 
 use PHPUnit\Framework\TestCase;
 
-class CsvTest extends TestCase
+class Dj_App_Core_Lib_Csv_Test extends TestCase
 {
     private $test_dir;
 
