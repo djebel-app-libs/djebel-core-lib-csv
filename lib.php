@@ -87,13 +87,21 @@ class Dj_App_Core_Lib_Csv
      * write()). Accepts a file OR an already-open readable stream (e.g.
      * php://memory): a file is read row by row under a shared lock and closed, so
      * memory holds the rows and never a second copy of the file; a borrowed
-     * resource is read as-is and left open for the caller. Returns [] when the file
-     * is missing, cannot be opened or locked, or has no header row.
+     * resource is read as-is and left open for the caller.
+     *
+     * Answers a Dj_App_Result with the rows in ->records: [] for a file that holds no
+     * more than its header, and [] on any failure, so a short read is never taken for
+     * a whole file. A failure's code names the step, `app.core.lib.csv.read.*`:
+     * not_found, open_failed, lock_failed, read_failed (the read stopped before the
+     * end of the file).
      * @param string|resource $file CSV file, or an open readable stream
-     * @return array Array of assoc rows
+     * @return Dj_App_Result
      */
     public function read($file)
     {
+        $res_obj = new Dj_App_Result();
+        $res_obj->records = [];
+
         $rows = [];
         $headers = [];
         $fp = null;
@@ -106,14 +114,14 @@ class Dj_App_Core_Lib_Csv
         try {
             if ($is_own_handle) {
                 if (!is_file($file)) {
-                    return $rows;
+                    throw new Dj_App_Exception('File not found', [ 'code' => 'app.core.lib.csv.read.not_found', 'file' => $file, ]);
                 }
 
                 // Binary mode: no platform line-ending translation, which fgetcsv relies on.
                 $fp = fopen($file, 'rb');
 
                 if (empty($fp)) {
-                    return $rows;
+                    throw new Dj_App_Exception('Failed to open file', [ 'code' => 'app.core.lib.csv.read.open_failed', 'file' => $file, ]);
                 }
 
                 // The shared lock waits out a write() holding LOCK_EX, so a file being
@@ -121,7 +129,7 @@ class Dj_App_Core_Lib_Csv
                 $is_locked = flock($fp, LOCK_SH);
 
                 if (empty($is_locked)) {
-                    return $rows;
+                    throw new Dj_App_Exception('Failed to lock file', [ 'code' => 'app.core.lib.csv.read.lock_failed', 'file' => $file, ]);
                 }
             } else {
                 $fp = $file;
@@ -150,11 +158,32 @@ class Dj_App_Core_Lib_Csv
 
                 $rows[] = $assoc_row;
             }
+
+            // getRow() answers false at the end of the file and on a read error alike; one
+            // feof() after the last row tells them apart.
+            $is_at_end = feof($fp);
+
+            if (empty($is_at_end)) {
+                $rows_read = count($rows);
+
+                throw new Dj_App_Exception('Failed to read file', [ 'code' => 'app.core.lib.csv.read.read_failed', 'rows_read' => $rows_read, ]);
+            }
+
+            $res_obj->records = $rows;
+            $res_obj->status(true);
+        } catch (Exception $e) {
+            $res_obj->msg = $e->getMessage();
+
+            if ($e instanceof Dj_App_Exception) {
+                $error_code = $e->getErrorCode();
+
+                $res_obj->code($error_code);
+            }
         } finally {
             // The one cleanup for every way out of the try: the lock this call took is
             // released and the file it opened is closed; a borrowed stream stays open.
-            // Neither result is branched on: every row is already read, so a failed
-            // unlock or close changes nothing this call returns.
+            // Neither result is branched on: the outcome is already in the Result, so a
+            // failed unlock or close changes nothing this call returns.
             if ($is_locked) {
                 flock($fp, LOCK_UN);
             }
@@ -164,7 +193,7 @@ class Dj_App_Core_Lib_Csv
             }
         }
 
-        return $rows;
+        return $res_obj;
     }
 
     /**

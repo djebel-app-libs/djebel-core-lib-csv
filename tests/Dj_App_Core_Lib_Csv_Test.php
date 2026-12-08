@@ -380,9 +380,10 @@ class Dj_App_Core_Lib_Csv_Test extends TestCase
 
         $this->assertTrue($write_res_obj->isSuccess());
 
-        $read_rows = $csv_obj->read($csv_file);
+        $read_res_obj = $csv_obj->read($csv_file);
 
-        $this->assertSame($rows, $read_rows);
+        $this->assertTrue($read_res_obj->isSuccess());
+        $this->assertSame($rows, $read_res_obj->records);
     }
 
     public function testReadBorrowedStreamStaysOpen()
@@ -405,13 +406,15 @@ class Dj_App_Core_Lib_Csv_Test extends TestCase
 
         $this->assertTrue($is_rewound, 'Failed to rewind the memory stream');
 
-        $read_rows = $csv_obj->read($fp);
+        $read_res_obj = $csv_obj->read($fp);
+
+        $this->assertTrue($read_res_obj->isSuccess());
 
         $expected_rows = [
             [ 'a' => '1', 'b' => '2', ],
         ];
 
-        $this->assertSame($expected_rows, $read_rows);
+        $this->assertSame($expected_rows, $read_res_obj->records);
 
         // Borrowed resource must be left open for the caller.
         $this->assertIsResource($fp);
@@ -421,15 +424,19 @@ class Dj_App_Core_Lib_Csv_Test extends TestCase
         $this->assertTrue($is_closed, 'Failed to close the memory stream');
     }
 
-    public function testReadMissingFileReturnsEmpty()
+    /**
+     * Pins that a missing file is reported as not_found, never as an empty file.
+     */
+    public function testReadMissingFileAnswersNotFound()
     {
         $csv_obj = Dj_App_Core_Lib_Csv::getInstance();
         $missing_file = $this->test_dir . '/nope.csv';
 
-        $read_rows = $csv_obj->read($missing_file);
+        $read_res_obj = $csv_obj->read($missing_file);
 
-        $this->assertIsArray($read_rows);
-        $this->assertEmpty($read_rows);
+        $this->assertTrue($read_res_obj->isError());
+        $this->assertSame('app.core.lib.csv.read.not_found', $read_res_obj->code());
+        $this->assertEmpty($read_res_obj->records);
     }
 
     /**
@@ -449,10 +456,11 @@ class Dj_App_Core_Lib_Csv_Test extends TestCase
 
         $this->assertTrue($fixture_res_obj->isSuccess(), 'Failed to write the header-only fixture');
 
-        $read_rows = $csv_obj->read($csv_file);
+        $read_res_obj = $csv_obj->read($csv_file);
 
-        $this->assertIsArray($read_rows);
-        $this->assertEmpty($read_rows);
+        $this->assertTrue($read_res_obj->isSuccess());
+        $this->assertIsArray($read_res_obj->records);
+        $this->assertEmpty($read_res_obj->records);
     }
 
     /**
@@ -463,14 +471,16 @@ class Dj_App_Core_Lib_Csv_Test extends TestCase
         $csv_obj = Dj_App_Core_Lib_Csv::getInstance();
         $csv_file = __DIR__ . '/data/blank_line_middle.csv';
 
-        $read_rows = $csv_obj->read($csv_file);
+        $read_res_obj = $csv_obj->read($csv_file);
+
+        $this->assertTrue($read_res_obj->isSuccess());
 
         $expected_rows = [
             [ 'date' => '2026-12-01', 'os' => 'macos', ],
             [ 'date' => '2026-12-02', 'os' => 'linux', ],
         ];
 
-        $this->assertSame($expected_rows, $read_rows);
+        $this->assertSame($expected_rows, $read_res_obj->records);
     }
 
     /**
@@ -482,13 +492,15 @@ class Dj_App_Core_Lib_Csv_Test extends TestCase
         $csv_obj = Dj_App_Core_Lib_Csv::getInstance();
         $csv_file = __DIR__ . '/data/blank_line_first.csv';
 
-        $read_rows = $csv_obj->read($csv_file);
+        $read_res_obj = $csv_obj->read($csv_file);
+
+        $this->assertTrue($read_res_obj->isSuccess());
 
         $expected_rows = [
             [ 'date' => '2026-12-01', 'os' => 'macos', ],
         ];
 
-        $this->assertSame($expected_rows, $read_rows);
+        $this->assertSame($expected_rows, $read_res_obj->records);
     }
 
     /**
@@ -573,13 +585,15 @@ class Dj_App_Core_Lib_Csv_Test extends TestCase
 
         $this->assertTrue($is_closed, 'Failed to close the short-row fixture');
 
-        $read_rows = $csv_obj->read($csv_file);
+        $read_res_obj = $csv_obj->read($csv_file);
+
+        $this->assertTrue($read_res_obj->isSuccess());
 
         $expected_rows = [
             [ 'a' => '1', 'b' => '2', 'c' => '', ],
         ];
 
-        $this->assertSame($expected_rows, $read_rows);
+        $this->assertSame($expected_rows, $read_res_obj->records);
     }
 
     /**
@@ -599,7 +613,11 @@ class Dj_App_Core_Lib_Csv_Test extends TestCase
 
         $this->assertTrue($write_res_obj->isSuccess());
 
-        $read_rows = $csv_obj->read($csv_file);
+        $read_res_obj = $csv_obj->read($csv_file);
+
+        $this->assertTrue($read_res_obj->isSuccess());
+
+        $read_rows = $read_res_obj->records;
 
         $this->assertSame($rows, $read_rows);
 
@@ -607,6 +625,38 @@ class Dj_App_Core_Lib_Csv_Test extends TestCase
         $is_valid_utf8 = mb_check_encoding($read_vendor, 'UTF-8');
 
         $this->assertTrue($is_valid_utf8);
+    }
+
+    /**
+     * Pins that a read that stops before the end of the file is reported as read_failed with
+     * no rows, so the rows read until then are never taken for the whole file.
+     */
+    public function testReadFailingStreamAnswersReadFailed()
+    {
+        $csv_obj = Dj_App_Core_Lib_Csv::getInstance();
+        $is_registered = stream_wrapper_register('djcsvfail', 'Dj_App_Core_Lib_Csv_Test_Failing_Stream');
+
+        $this->assertTrue($is_registered, 'Failed to register the failing stream');
+
+        try {
+            $fp = fopen('djcsvfail://rows', 'rb');
+
+            $this->assertIsResource($fp, 'Failed to open the failing stream');
+
+            $read_res_obj = $csv_obj->read($fp);
+
+            $this->assertTrue($read_res_obj->isError());
+            $this->assertSame('app.core.lib.csv.read.read_failed', $read_res_obj->code());
+            $this->assertEmpty($read_res_obj->records);
+
+            $is_closed = fclose($fp);
+
+            $this->assertTrue($is_closed, 'Failed to close the failing stream');
+        } finally {
+            $is_unregistered = stream_wrapper_unregister('djcsvfail');
+
+            $this->assertTrue($is_unregistered, 'Failed to unregister the failing stream');
+        }
     }
 
     /**
@@ -619,5 +669,42 @@ class Dj_App_Core_Lib_Csv_Test extends TestCase
 
         $this->assertInstanceOf(Dj_App_Core_Lib_Csv::class, $first_obj);
         $this->assertSame($first_obj, $second_obj);
+    }
+}
+
+/**
+ * A read-only stream that serves a header and two rows, then fails the next read while not
+ * at its end: the case a short read must not pass for a whole file. The method names are
+ * the ones PHP's stream wrapper protocol calls.
+ */
+class Dj_App_Core_Lib_Csv_Test_Failing_Stream
+{
+    public $context;
+    private $reads = 0;
+
+    public function stream_open($file, $mode, $options, $opened_file)
+    {
+        return true;
+    }
+
+    public function stream_read($count)
+    {
+        $this->reads++;
+
+        if ($this->reads == 1) {
+            return "date,os\n2026-12-01,macos\n2026-12-02,linux\n";
+        }
+
+        return false;
+    }
+
+    public function stream_eof()
+    {
+        return false;
+    }
+
+    public function stream_stat()
+    {
+        return [];
     }
 }

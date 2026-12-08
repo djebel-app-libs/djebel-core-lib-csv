@@ -47,7 +47,13 @@ if ($write_res_obj->isError()) {
     // $write_res_obj->code() names the step that refused: app.core.lib.csv.write.*
 }
 
-$read_rows = $csv_obj->read($csv_file);
+$read_res_obj = $csv_obj->read($csv_file);
+
+if ($read_res_obj->isError()) {
+    // $read_res_obj->code() names the step that refused: app.core.lib.csv.read.*
+}
+
+$read_rows = $read_res_obj->records;
 // [ [ 'date' => '2026-07-22', 'channel' => 'stable', 'os' => 'windows', ], ]
 ```
 
@@ -79,8 +85,12 @@ them may not be on disk).
 The inverse: reads a whole CSV into assoc rows keyed by its header row, every cell
 trimmed and a short row filled with `''`. Accepts a file (read row by row under a
 shared lock, so memory holds the rows and never a second copy of the file) or an
-already-open stream (borrowed — left open). `[]` when the file is missing, cannot be
-opened or locked, or has no header.
+already-open stream (borrowed — left open). Answers a `Dj_App_Result` with the rows in
+`->records`: `[]` for a file that holds no more than its header, and `[]` on any failure,
+so a short read is never taken for a whole file.
+
+A failed read's code names the step: `app.core.lib.csv.read.` followed by `not_found`,
+`open_failed`, `lock_failed` or `read_failed` (the read stopped before the end of the file).
 
 ### `putRow($handle, $row)` / `getRow($handle, $length = 0)`
 
