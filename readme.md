@@ -4,12 +4,11 @@ Assoc-row CSV reading and writing. **The data carries the schema**: each row is 
 associative array and its KEYS are the header, so callers don't pass column names.
 Appended rows align themselves to the on-disk header; every write holds `LOCK_EX`.
 
-Class: `Dj_App_Core_Lib_Csv` (static methods) · lib id: `djebel-core-lib-csv` ·
-min PHP: 7.4
+Class: `Dj_App_Core_Lib_Csv`, a singleton (`Dj_App_Core_Lib_Csv::getInstance()`) ·
+lib id: `djebel-core-lib-csv` · min PHP: 7.4
 
 Dependencies: `Dj_App_File_Util`, `Dj_App_String_Util`, `Dj_App_Result`,
-`Dj_App_Exception` — the unit tests load those files plus `lib.php`, no web request
-and no bootstrap.
+`Dj_App_Exception`.
 
 ## Install
 
@@ -30,19 +29,25 @@ load_libs = 1
 ## Usage
 
 ```php
-Dj_App_Lib::loadLib('djebel-core-lib-csv');
+$load_res_obj = Dj_App_Lib::loadLib('djebel-core-lib-csv');
+
+if (empty($load_res_obj->loaded)) {
+    // the lib is not installed in this app
+}
+
+$csv_obj = Dj_App_Core_Lib_Csv::getInstance();
 
 $rows = [
     [ 'date' => '2026-07-22', 'channel' => 'stable', 'os' => 'windows', ],
 ];
 
-$write_res = Dj_App_Core_Lib_Csv::writeCsv($csv_file, $rows);
+$write_res_obj = $csv_obj->writeCsv($csv_file, $rows);
 
-if ($write_res->isError()) {
-    // $write_res->msg says which step refused
+if ($write_res_obj->isError()) {
+    // $write_res_obj->code() names the step that refused: app.core.lib.csv.write_csv.*
 }
 
-$read_rows = Dj_App_Core_Lib_Csv::readCsv($csv_file);
+$read_rows = $csv_obj->readCsv($csv_file);
 // [ [ 'date' => '2026-07-22', 'channel' => 'stable', 'os' => 'windows', ], ]
 ```
 
@@ -63,12 +68,18 @@ written empty, an extra key is dropped, key order never matters.
 The target directory is created when missing. No rows AND no columns answers an
 error Result without touching the disk.
 
+A failed write's code names the step: `app.core.lib.csv.write_csv.` followed by
+`nothing_to_write`, `mkdir_failed`, `open_failed`, `lock_failed`, `header_failed`,
+`row_failed` or `close_failed` (a close that failed after the rows were written, so the last of
+them may not be on disk).
+
 ### `readCsv($file)`
 
-The inverse: reads a whole CSV into assoc rows keyed by its header row. Accepts a
-file (pulled through `Dj_App_File_Util::read()`, the framework's flock'd reader)
-or an already-open stream (borrowed — left open). `[]` when the file is missing
-or has no header.
+The inverse: reads a whole CSV into assoc rows keyed by its header row, every cell
+trimmed and a short row filled with `''`. Accepts a file (read row by row under a
+shared lock, so memory holds the rows and never a second copy of the file) or an
+already-open stream (borrowed — left open). `[]` when the file is missing, cannot be
+opened or locked, or has no header.
 
 ### `putCsvRow($handle, $row)` / `getCsvRow($handle, $length = 0)`
 
@@ -77,12 +88,11 @@ Single-row `fputcsv`/`fgetcsv` wrappers with the lib's separators
 
 ## Tests
 
-`tests/bootstrap.php` locates djebel-app and reuses the CORE's own test bootstrap
-(headless — every core lib loads, nothing serves), then loads this lib. Test files
-hand-list nothing.
+djebel-app's one test runner loads the framework and this lib, so the test files load
+nothing themselves. From the djebel-app checkout:
 
 ```bash
-./vendor/bin/phpunit --bootstrap tests/bootstrap.php tests/Dj_App_Core_Lib_Csv_Test.php
+php tools/testing/run.php /location/of/djebel-core-lib-csv
 ```
 
 ## Overriding
