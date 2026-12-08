@@ -8,7 +8,9 @@ Class: `Dj_App_Core_Lib_Csv`, a singleton (`Dj_App_Core_Lib_Csv::getInstance()`)
 lib id: `djebel-core-lib-csv` · min PHP: 7.4
 
 Dependencies: `Dj_App_File_Util`, `Dj_App_String_Util`, `Dj_App_Result`,
-`Dj_App_Exception`.
+`Dj_App_Exception`. Failures are recorded with `Dj_App_Result::populate()`, so the lib needs a
+djebel-app that has that method; on an older one the call does nothing and a failure loses its
+message and code.
 
 ## Install
 

@@ -172,13 +172,7 @@ class Dj_App_Core_Lib_Csv
             $res_obj->records = $rows;
             $res_obj->status(true);
         } catch (Exception $e) {
-            $res_obj->msg = $e->getMessage();
-
-            if ($e instanceof Dj_App_Exception) {
-                $error_code = $e->getErrorCode();
-
-                $res_obj->code($error_code);
-            }
+            $res_obj->populate($e);
         } finally {
             // The one cleanup for every way out of the try: the lock this call took is
             // released and the file it opened is closed; a borrowed stream stays open.
@@ -326,13 +320,7 @@ class Dj_App_Core_Lib_Csv
 
             $res_obj->status(true);
         } catch (Exception $e) {
-            $res_obj->msg = $e->getMessage();
-
-            if ($e instanceof Dj_App_Exception) {
-                $error_code = $e->getErrorCode();
-
-                $res_obj->code($error_code);
-            }
+            $res_obj->populate($e);
         } finally {
             if (!empty($fp)) {
                 // Closing drops the lock too, so the unlock's result needs no branch.
