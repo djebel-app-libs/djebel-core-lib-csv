@@ -41,19 +41,19 @@ $rows = [
     [ 'date' => '2026-07-22', 'channel' => 'stable', 'os' => 'windows', ],
 ];
 
-$write_res_obj = $csv_obj->writeCsv($csv_file, $rows);
+$write_res_obj = $csv_obj->write($csv_file, $rows);
 
 if ($write_res_obj->isError()) {
-    // $write_res_obj->code() names the step that refused: app.core.lib.csv.write_csv.*
+    // $write_res_obj->code() names the step that refused: app.core.lib.csv.write.*
 }
 
-$read_rows = $csv_obj->readCsv($csv_file);
+$read_rows = $csv_obj->read($csv_file);
 // [ [ 'date' => '2026-07-22', 'channel' => 'stable', 'os' => 'windows', ], ]
 ```
 
 ## API
 
-### `writeCsv($csv_file, $rows, $extra_opts = [])`
+### `write($csv_file, $rows, $extra_opts = [])`
 
 Appends associative rows; answers a `Dj_App_Result`. Header source, in order:
 an explicit `$extra_opts['columns']`; else an existing file's own on-disk header;
@@ -68,12 +68,13 @@ written empty, an extra key is dropped, key order never matters.
 The target directory is created when missing. No rows AND no columns answers an
 error Result without touching the disk.
 
-A failed write's code names the step: `app.core.lib.csv.write_csv.` followed by
-`nothing_to_write`, `mkdir_failed`, `open_failed`, `lock_failed`, `header_failed`,
+A failed write's code names the step: `app.core.lib.csv.write.` followed by
+`nothing_to_write`, `mkdir_failed`, `open_failed`, `lock_failed`, `no_columns` (no explicit
+columns and no header to take them from, so nothing is written), `header_failed`,
 `row_failed` or `close_failed` (a close that failed after the rows were written, so the last of
 them may not be on disk).
 
-### `readCsv($file)`
+### `read($file)`
 
 The inverse: reads a whole CSV into assoc rows keyed by its header row, every cell
 trimmed and a short row filled with `''`. Accepts a file (read row by row under a
@@ -81,10 +82,12 @@ shared lock, so memory holds the rows and never a second copy of the file) or an
 already-open stream (borrowed — left open). `[]` when the file is missing, cannot be
 opened or locked, or has no header.
 
-### `putCsvRow($handle, $row)` / `getCsvRow($handle, $length = 0)`
+### `putRow($handle, $row)` / `getRow($handle, $length = 0)`
 
 Single-row `fputcsv`/`fgetcsv` wrappers with the lib's separators
 (`,` / `"` / empty escape — pure RFC-4180 quoting, no PHP 8.4 deprecation).
+`getRow()` skips blank lines, so neither `read()` nor an append reads one as a row
+or as the header; it answers `false` at the end of the file and on a read error.
 
 ## Tests
 

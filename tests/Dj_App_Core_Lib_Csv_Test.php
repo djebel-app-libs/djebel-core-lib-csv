@@ -73,7 +73,7 @@ class Dj_App_Core_Lib_Csv_Test extends TestCase
         $rows_put = 0;
 
         foreach ($cell_rows as $cells) {
-            $row_size = $csv_obj->putCsvRow($fp, $cells);
+            $row_size = $csv_obj->putRow($fp, $cells);
 
             if (empty($row_size)) {
                 break;
@@ -100,7 +100,7 @@ class Dj_App_Core_Lib_Csv_Test extends TestCase
         return $lines;
     }
 
-    public function testWriteCsvCreatesFileWithHeader()
+    public function testWriteCreatesFileWithHeader()
     {
         $csv_obj = Dj_App_Core_Lib_Csv::getInstance();
         $csv_file = $this->test_dir . '/downloads.csv';
@@ -109,7 +109,7 @@ class Dj_App_Core_Lib_Csv_Test extends TestCase
             [ 'date' => '2026-07-22', 'channel' => 'stable', 'os' => 'windows', ],
         ];
 
-        $write_res_obj = $csv_obj->writeCsv($csv_file, $rows);
+        $write_res_obj = $csv_obj->write($csv_file, $rows);
 
         $this->assertTrue($write_res_obj->isSuccess());
 
@@ -120,7 +120,7 @@ class Dj_App_Core_Lib_Csv_Test extends TestCase
         $this->assertSame('2026-07-22,stable,windows', $lines[1]);
     }
 
-    public function testWriteCsvHonorsExplicitColumns()
+    public function testWriteHonorsExplicitColumns()
     {
         $csv_obj = Dj_App_Core_Lib_Csv::getInstance();
         $csv_file = $this->test_dir . '/cols.csv';
@@ -133,7 +133,7 @@ class Dj_App_Core_Lib_Csv_Test extends TestCase
             'columns' => [ 'a', 'b', ],
         ];
 
-        $write_res_obj = $csv_obj->writeCsv($csv_file, $rows, $write_opts);
+        $write_res_obj = $csv_obj->write($csv_file, $rows, $write_opts);
 
         $this->assertTrue($write_res_obj->isSuccess());
 
@@ -143,7 +143,7 @@ class Dj_App_Core_Lib_Csv_Test extends TestCase
         $this->assertSame('1,2', $lines[1]);
     }
 
-    public function testWriteCsvPreservesZeroValues()
+    public function testWritePreservesZeroValues()
     {
         $csv_obj = Dj_App_Core_Lib_Csv::getInstance();
         $csv_file = $this->test_dir . '/zero.csv';
@@ -152,7 +152,7 @@ class Dj_App_Core_Lib_Csv_Test extends TestCase
             [ 'count' => 0, 'label' => '0', ],
         ];
 
-        $write_res_obj = $csv_obj->writeCsv($csv_file, $rows);
+        $write_res_obj = $csv_obj->write($csv_file, $rows);
 
         $this->assertTrue($write_res_obj->isSuccess());
 
@@ -161,7 +161,7 @@ class Dj_App_Core_Lib_Csv_Test extends TestCase
         $this->assertSame('0,0', $lines[1]);
     }
 
-    public function testWriteCsvAppendAlignsRowToExistingHeader()
+    public function testWriteAppendAlignsRowToExistingHeader()
     {
         $csv_obj = Dj_App_Core_Lib_Csv::getInstance();
         $csv_file = $this->test_dir . '/align.csv';
@@ -170,7 +170,7 @@ class Dj_App_Core_Lib_Csv_Test extends TestCase
             [ 'a' => 1, 'b' => 2, ],
         ];
 
-        $fixture_res_obj = $csv_obj->writeCsv($csv_file, $first_rows);
+        $fixture_res_obj = $csv_obj->write($csv_file, $first_rows);
 
         $this->assertTrue($fixture_res_obj->isSuccess(), 'Failed to write the first rows');
 
@@ -180,7 +180,7 @@ class Dj_App_Core_Lib_Csv_Test extends TestCase
             [ 'extra' => 'x', 'b' => 22, ],
         ];
 
-        $write_res_obj = $csv_obj->writeCsv($csv_file, $second_rows);
+        $write_res_obj = $csv_obj->write($csv_file, $second_rows);
 
         $this->assertTrue($write_res_obj->isSuccess());
 
@@ -191,7 +191,7 @@ class Dj_App_Core_Lib_Csv_Test extends TestCase
         $this->assertSame(',22', $lines[2]);
     }
 
-    public function testWriteCsvOverwriteReplacesFile()
+    public function testWriteOverwriteReplacesFile()
     {
         $csv_obj = Dj_App_Core_Lib_Csv::getInstance();
         $csv_file = $this->test_dir . '/overwrite.csv';
@@ -201,7 +201,7 @@ class Dj_App_Core_Lib_Csv_Test extends TestCase
             [ 'a' => 2, ],
         ];
 
-        $fixture_res_obj = $csv_obj->writeCsv($csv_file, $first_rows);
+        $fixture_res_obj = $csv_obj->write($csv_file, $first_rows);
 
         $this->assertTrue($fixture_res_obj->isSuccess(), 'Failed to write the first rows');
 
@@ -213,7 +213,7 @@ class Dj_App_Core_Lib_Csv_Test extends TestCase
             'append' => 0,
         ];
 
-        $write_res_obj = $csv_obj->writeCsv($csv_file, $second_rows, $write_opts);
+        $write_res_obj = $csv_obj->write($csv_file, $second_rows, $write_opts);
 
         $this->assertTrue($write_res_obj->isSuccess());
 
@@ -224,7 +224,7 @@ class Dj_App_Core_Lib_Csv_Test extends TestCase
         $this->assertSame('yes', $lines[1]);
     }
 
-    public function testWriteCsvAppendsWithoutDuplicateHeader()
+    public function testWriteAppendsWithoutDuplicateHeader()
     {
         $csv_obj = Dj_App_Core_Lib_Csv::getInstance();
         $csv_file = $this->test_dir . '/append.csv';
@@ -233,11 +233,11 @@ class Dj_App_Core_Lib_Csv_Test extends TestCase
             [ 'a' => 1, ],
         ];
 
-        $first_res_obj = $csv_obj->writeCsv($csv_file, $rows);
+        $first_res_obj = $csv_obj->write($csv_file, $rows);
 
         $this->assertTrue($first_res_obj->isSuccess(), 'Failed to write the first rows');
 
-        $second_res_obj = $csv_obj->writeCsv($csv_file, $rows);
+        $second_res_obj = $csv_obj->write($csv_file, $rows);
 
         $this->assertTrue($second_res_obj->isSuccess(), 'Failed to append the second rows');
 
@@ -248,15 +248,15 @@ class Dj_App_Core_Lib_Csv_Test extends TestCase
         $this->assertNotSame('a', $lines[1]);
     }
 
-    public function testWriteCsvWithEmptyRowsAnswersError()
+    public function testWriteWithEmptyRowsAnswersError()
     {
         $csv_obj = Dj_App_Core_Lib_Csv::getInstance();
         $csv_file = $this->test_dir . '/empty.csv';
 
-        $write_res_obj = $csv_obj->writeCsv($csv_file, []);
+        $write_res_obj = $csv_obj->write($csv_file, []);
 
         $this->assertTrue($write_res_obj->isError());
-        $this->assertSame('app.core.lib.csv.write_csv.nothing_to_write', $write_res_obj->code());
+        $this->assertSame('app.core.lib.csv.write.nothing_to_write', $write_res_obj->code());
         $this->assertFileDoesNotExist($csv_file);
     }
 
@@ -265,7 +265,7 @@ class Dj_App_Core_Lib_Csv_Test extends TestCase
      * the code instead of reading the message: a directory that cannot be made,
      * because a file already holds its name, answers mkdir_failed.
      */
-    public function testWriteCsvUnmakeableDirAnswersMkdirCode()
+    public function testWriteUnmakeableDirAnswersMkdirCode()
     {
         $csv_obj = Dj_App_Core_Lib_Csv::getInstance();
         $blocking_file = $this->test_dir . '/taken';
@@ -274,18 +274,18 @@ class Dj_App_Core_Lib_Csv_Test extends TestCase
             [ 'a' => 1, ],
         ];
 
-        $fixture_res_obj = $csv_obj->writeCsv($blocking_file, $rows);
+        $fixture_res_obj = $csv_obj->write($blocking_file, $rows);
 
         $this->assertTrue($fixture_res_obj->isSuccess(), 'Failed to write the blocking file');
 
         $csv_file = $blocking_file . '/sub/rows.csv';
-        $write_res_obj = $csv_obj->writeCsv($csv_file, $rows);
+        $write_res_obj = $csv_obj->write($csv_file, $rows);
 
         $this->assertTrue($write_res_obj->isError());
-        $this->assertSame('app.core.lib.csv.write_csv.mkdir_failed', $write_res_obj->code());
+        $this->assertSame('app.core.lib.csv.write.mkdir_failed', $write_res_obj->code());
     }
 
-    public function testWriteCsvEmptyRowsWithColumnsWritesHeaderOnly()
+    public function testWriteEmptyRowsWithColumnsWritesHeaderOnly()
     {
         $csv_obj = Dj_App_Core_Lib_Csv::getInstance();
         $csv_file = $this->test_dir . '/header_only.csv';
@@ -294,7 +294,7 @@ class Dj_App_Core_Lib_Csv_Test extends TestCase
             'columns' => [ 'date', 'channel', ],
         ];
 
-        $write_res_obj = $csv_obj->writeCsv($csv_file, [], $write_opts);
+        $write_res_obj = $csv_obj->write($csv_file, [], $write_opts);
 
         $this->assertTrue($write_res_obj->isSuccess());
 
@@ -304,7 +304,7 @@ class Dj_App_Core_Lib_Csv_Test extends TestCase
         $this->assertSame('date,channel', $lines[0]);
     }
 
-    public function testWriteCsvCreatesDirectory()
+    public function testWriteCreatesDirectory()
     {
         $csv_obj = Dj_App_Core_Lib_Csv::getInstance();
         $csv_file = $this->test_dir . '/2026/07/22.csv';
@@ -313,13 +313,13 @@ class Dj_App_Core_Lib_Csv_Test extends TestCase
             [ 'a' => 1, ],
         ];
 
-        $write_res_obj = $csv_obj->writeCsv($csv_file, $rows);
+        $write_res_obj = $csv_obj->write($csv_file, $rows);
 
         $this->assertTrue($write_res_obj->isSuccess());
         $this->assertFileExists($csv_file);
     }
 
-    public function testWriteCsvMultipleRows()
+    public function testWriteMultipleRows()
     {
         $csv_obj = Dj_App_Core_Lib_Csv::getInstance();
         $csv_file = $this->test_dir . '/multi.csv';
@@ -330,7 +330,7 @@ class Dj_App_Core_Lib_Csv_Test extends TestCase
             [ 'a' => 3, ],
         ];
 
-        $write_res_obj = $csv_obj->writeCsv($csv_file, $rows);
+        $write_res_obj = $csv_obj->write($csv_file, $rows);
 
         $this->assertTrue($write_res_obj->isSuccess());
 
@@ -339,7 +339,7 @@ class Dj_App_Core_Lib_Csv_Test extends TestCase
         $this->assertCount(4, $lines);
     }
 
-    public function testPutAndGetCsvRow()
+    public function testPutAndGetRow()
     {
         $csv_obj = Dj_App_Core_Lib_Csv::getInstance();
         $fp = fopen('php://memory', 'w+b');
@@ -349,7 +349,7 @@ class Dj_App_Core_Lib_Csv_Test extends TestCase
         // Commas and quotes must survive the quoting roundtrip.
         $row = [ 'plain', 'with, comma', 'with "quotes"', ];
 
-        $put_size = $csv_obj->putCsvRow($fp, $row);
+        $put_size = $csv_obj->putRow($fp, $row);
 
         $this->assertNotEmpty($put_size);
 
@@ -357,7 +357,7 @@ class Dj_App_Core_Lib_Csv_Test extends TestCase
 
         $this->assertTrue($is_rewound, 'Failed to rewind the memory stream');
 
-        $read_row = $csv_obj->getCsvRow($fp);
+        $read_row = $csv_obj->getRow($fp);
 
         $this->assertSame($row, $read_row);
 
@@ -366,7 +366,7 @@ class Dj_App_Core_Lib_Csv_Test extends TestCase
         $this->assertTrue($is_closed, 'Failed to close the memory stream');
     }
 
-    public function testReadCsvRoundTrip()
+    public function testReadRoundTrip()
     {
         $csv_obj = Dj_App_Core_Lib_Csv::getInstance();
         $csv_file = $this->test_dir . '/roundtrip.csv';
@@ -376,16 +376,16 @@ class Dj_App_Core_Lib_Csv_Test extends TestCase
             [ 'file' => 'oterm-1.1.0.zip', 'user_agent' => 'curl/8.7.1', ],
         ];
 
-        $write_res_obj = $csv_obj->writeCsv($csv_file, $rows);
+        $write_res_obj = $csv_obj->write($csv_file, $rows);
 
         $this->assertTrue($write_res_obj->isSuccess());
 
-        $read_rows = $csv_obj->readCsv($csv_file);
+        $read_rows = $csv_obj->read($csv_file);
 
         $this->assertSame($rows, $read_rows);
     }
 
-    public function testReadCsvBorrowedStreamStaysOpen()
+    public function testReadBorrowedStreamStaysOpen()
     {
         $csv_obj = Dj_App_Core_Lib_Csv::getInstance();
         $fp = fopen('php://memory', 'w+b');
@@ -405,7 +405,7 @@ class Dj_App_Core_Lib_Csv_Test extends TestCase
 
         $this->assertTrue($is_rewound, 'Failed to rewind the memory stream');
 
-        $read_rows = $csv_obj->readCsv($fp);
+        $read_rows = $csv_obj->read($fp);
 
         $expected_rows = [
             [ 'a' => '1', 'b' => '2', ],
@@ -421,12 +421,12 @@ class Dj_App_Core_Lib_Csv_Test extends TestCase
         $this->assertTrue($is_closed, 'Failed to close the memory stream');
     }
 
-    public function testReadCsvMissingFileReturnsEmpty()
+    public function testReadMissingFileReturnsEmpty()
     {
         $csv_obj = Dj_App_Core_Lib_Csv::getInstance();
         $missing_file = $this->test_dir . '/nope.csv';
 
-        $read_rows = $csv_obj->readCsv($missing_file);
+        $read_rows = $csv_obj->read($missing_file);
 
         $this->assertIsArray($read_rows);
         $this->assertEmpty($read_rows);
@@ -436,7 +436,7 @@ class Dj_App_Core_Lib_Csv_Test extends TestCase
      * Pins that a file holding only its header reads as no rows, not as a row made
      * of the header's own names.
      */
-    public function testReadCsvHeaderOnlyFileReturnsEmpty()
+    public function testReadHeaderOnlyFileReturnsEmpty()
     {
         $csv_obj = Dj_App_Core_Lib_Csv::getInstance();
         $csv_file = $this->test_dir . '/header_only_read.csv';
@@ -445,21 +445,114 @@ class Dj_App_Core_Lib_Csv_Test extends TestCase
             'columns' => [ 'date', 'channel', ],
         ];
 
-        $fixture_res_obj = $csv_obj->writeCsv($csv_file, [], $write_opts);
+        $fixture_res_obj = $csv_obj->write($csv_file, [], $write_opts);
 
         $this->assertTrue($fixture_res_obj->isSuccess(), 'Failed to write the header-only fixture');
 
-        $read_rows = $csv_obj->readCsv($csv_file);
+        $read_rows = $csv_obj->read($csv_file);
 
         $this->assertIsArray($read_rows);
         $this->assertEmpty($read_rows);
     }
 
     /**
+     * Pins that a blank line between rows is skipped, not read as a row of empty values.
+     */
+    public function testReadSkipsBlankLineBetweenRows()
+    {
+        $csv_obj = Dj_App_Core_Lib_Csv::getInstance();
+        $csv_file = __DIR__ . '/data/blank_line_middle.csv';
+
+        $read_rows = $csv_obj->read($csv_file);
+
+        $expected_rows = [
+            [ 'date' => '2026-12-01', 'os' => 'macos', ],
+            [ 'date' => '2026-12-02', 'os' => 'linux', ],
+        ];
+
+        $this->assertSame($expected_rows, $read_rows);
+    }
+
+    /**
+     * Pins that a blank first line is skipped, so the header is the first line that holds
+     * data and no column is lost.
+     */
+    public function testReadSkipsBlankFirstLine()
+    {
+        $csv_obj = Dj_App_Core_Lib_Csv::getInstance();
+        $csv_file = __DIR__ . '/data/blank_line_first.csv';
+
+        $read_rows = $csv_obj->read($csv_file);
+
+        $expected_rows = [
+            [ 'date' => '2026-12-01', 'os' => 'macos', ],
+        ];
+
+        $this->assertSame($expected_rows, $read_rows);
+    }
+
+    /**
+     * Pins that an append to a file opening with a blank line aligns to the real header
+     * on the next line. The fixture is copied first, since the append is what is tested.
+     */
+    public function testWriteAppendAfterBlankFirstLineAlignsToHeader()
+    {
+        $csv_obj = Dj_App_Core_Lib_Csv::getInstance();
+        $fixture_file = __DIR__ . '/data/blank_line_first.csv';
+        $csv_file = $this->test_dir . '/blank_first_append.csv';
+
+        $is_copied = copy($fixture_file, $csv_file);
+
+        $this->assertTrue($is_copied, 'Failed to copy the blank-first-line fixture');
+
+        $rows = [
+            [ 'os' => 'linux', 'date' => '2026-12-02', ],
+        ];
+
+        $write_res_obj = $csv_obj->write($csv_file, $rows);
+
+        $this->assertTrue($write_res_obj->isSuccess());
+
+        $lines = $this->readLines($csv_file);
+
+        $this->assertCount(4, $lines);
+        $this->assertSame('2026-12-02,linux', $lines[3]);
+    }
+
+    /**
+     * Pins that an append to a file whose header cannot be read is refused with a code and
+     * leaves the file as it was, instead of writing every row under no column and
+     * answering success.
+     */
+    public function testWriteAppendWithoutReadableHeaderAnswersNoColumns()
+    {
+        $csv_obj = Dj_App_Core_Lib_Csv::getInstance();
+        $fixture_file = __DIR__ . '/data/blank_only.csv';
+        $csv_file = $this->test_dir . '/blank_only_append.csv';
+
+        $is_copied = copy($fixture_file, $csv_file);
+
+        $this->assertTrue($is_copied, 'Failed to copy the blank-only fixture');
+
+        $rows = [
+            [ 'date' => '2026-12-02', 'os' => 'linux', ],
+        ];
+
+        $write_res_obj = $csv_obj->write($csv_file, $rows);
+
+        $this->assertTrue($write_res_obj->isError());
+        $this->assertSame('app.core.lib.csv.write.no_columns', $write_res_obj->code());
+
+        $lines = $this->readLines($csv_file);
+
+        $this->assertCount(1, $lines, 'The refused append must leave the file as it was');
+    }
+
+    /**
      * Pins that a row shorter than the header reads with '' under the columns it
      * lacks, and that padded cells come back trimmed, so every row carries every key.
      */
-    public function testReadCsvShortRowFillsMissingColumns()
+    public function testReadShortRowFillsMissingColumns()
     {
         $csv_obj = Dj_App_Core_Lib_Csv::getInstance();
         $csv_file = $this->test_dir . '/short_row.csv';
@@ -480,7 +573,7 @@ class Dj_App_Core_Lib_Csv_Test extends TestCase
 
         $this->assertTrue($is_closed, 'Failed to close the short-row fixture');
 
-        $read_rows = $csv_obj->readCsv($csv_file);
+        $read_rows = $csv_obj->read($csv_file);
 
         $expected_rows = [
             [ 'a' => '1', 'b' => '2', 'c' => '', ],
@@ -493,7 +586,7 @@ class Dj_App_Core_Lib_Csv_Test extends TestCase
      * Pins that Cyrillic and emoji cells survive the write and the trimmed read as
      * valid UTF-8, since the read trims every cell.
      */
-    public function testReadCsvMultibyteRoundTrip()
+    public function testReadMultibyteRoundTrip()
     {
         $csv_obj = Dj_App_Core_Lib_Csv::getInstance();
         $csv_file = $this->test_dir . '/multibyte.csv';
@@ -502,11 +595,11 @@ class Dj_App_Core_Lib_Csv_Test extends TestCase
             [ 'vendor' => 'Бензиностанция „Изток“', 'note' => 'зареждане ⛽', ],
         ];
 
-        $write_res_obj = $csv_obj->writeCsv($csv_file, $rows);
+        $write_res_obj = $csv_obj->write($csv_file, $rows);
 
         $this->assertTrue($write_res_obj->isSuccess());
 
-        $read_rows = $csv_obj->readCsv($csv_file);
+        $read_rows = $csv_obj->read($csv_file);
 
         $this->assertSame($rows, $read_rows);
 

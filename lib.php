@@ -43,7 +43,7 @@ class Dj_App_Core_Lib_Csv
      * @param array $row
      * @return int|false Bytes written, false on failure.
      */
-    public function putCsvRow($handle, $row)
+    public function putRow($handle, $row)
     {
         $result = fputcsv(
             $handle,
@@ -57,27 +57,34 @@ class Dj_App_Core_Lib_Csv
     }
 
     /**
-     * Read a row from a CSV handle with the lib's separators.
+     * Read the next row that holds data from a CSV handle, with the lib's separators.
+     * A blank line holds none, so it is skipped.
      * @param resource $handle File handle from fopen
      * @param int $length Maximum line length (0 = unlimited)
-     * @return array|false|null Row data, false on error, null on EOF.
+     * @return array|false|null Row data; false at the end of the file and on a read error
+     *                          (feof() tells the two apart); null for an invalid handle on
+     *                          PHP 7.4.
      */
-    public function getCsvRow($handle, $length = 0)
+    public function getRow($handle, $length = 0)
     {
-        $row = fgetcsv(
-            $handle,
-            $length,
-            self::CSV_SEPARATOR,
-            self::CSV_ENCLOSURE,
-            self::CSV_ESCAPE
-        );
+        // fgetcsv() returns a blank line as [ null ]. isset() is false only for that, for
+        // false and for null, so a row that holds data leaves on the first, cheapest check.
+        do {
+            $row = fgetcsv(
+                $handle,
+                $length,
+                self::CSV_SEPARATOR,
+                self::CSV_ENCLOSURE,
+                self::CSV_ESCAPE
+            );
+        } while (!isset($row[0]) && is_array($row));
 
         return $row;
     }
 
     /**
      * Read a whole CSV into assoc rows keyed by its header row (the inverse of
-     * writeCsv). Accepts a file OR an already-open readable stream (e.g.
+     * write()). Accepts a file OR an already-open readable stream (e.g.
      * php://memory): a file is read row by row under a shared lock and closed, so
      * memory holds the rows and never a second copy of the file; a borrowed
      * resource is read as-is and left open for the caller. Returns [] when the file
@@ -85,7 +92,7 @@ class Dj_App_Core_Lib_Csv
      * @param string|resource $file CSV file, or an open readable stream
      * @return array Array of assoc rows
      */
-    public function readCsv($file)
+    public function read($file)
     {
         $rows = [];
         $headers = [];
@@ -109,7 +116,7 @@ class Dj_App_Core_Lib_Csv
                     return $rows;
                 }
 
-                // The shared lock waits out a writeCsv() holding LOCK_EX, so a file being
+                // The shared lock waits out a write() holding LOCK_EX, so a file being
                 // appended to is never read half written.
                 $is_locked = flock($fp, LOCK_SH);
 
@@ -121,7 +128,7 @@ class Dj_App_Core_Lib_Csv
             }
 
             while (!feof($fp)) {
-                $row = $this->getCsvRow($fp);
+                $row = $this->getRow($fp);
 
                 if ($row === false || $row === null) {
                     break;
@@ -183,16 +190,16 @@ class Dj_App_Core_Lib_Csv
      *
      * Locked LOCK_EX for the whole write.
      *
-     * A failure's code names the step that refused, `app.core.lib.csv.write_csv.*`:
-     * nothing_to_write, mkdir_failed, open_failed, lock_failed, header_failed, row_failed,
-     * close_failed.
+     * A failure's code names the step that refused, `app.core.lib.csv.write.*`:
+     * nothing_to_write, mkdir_failed, open_failed, lock_failed, no_columns, header_failed,
+     * row_failed, close_failed.
      *
      * @param string $csv_file Absolute CSV file location
      * @param array $rows Array of associative rows; their keys become the header when no 'columns'
      * @param array $extra_opts ['append' => 1|0, 'columns' => array]
      * @return Dj_App_Result
      */
-    public function writeCsv($csv_file, $rows, $extra_opts = [])
+    public function write($csv_file, $rows, $extra_opts = [])
     {
         $res_obj = new Dj_App_Result();
 
@@ -202,7 +209,7 @@ class Dj_App_Core_Lib_Csv
         // no rows to take a header from AND no empty-rows fallback columns → nothing to write
         if (empty($rows) && empty($columns)) {
             $res_obj->msg = 'Nothing to write';
-            $res_obj->code('app.core.lib.csv.write_csv.nothing_to_write');
+            $res_obj->code('app.core.lib.csv.write.nothing_to_write');
 
             return $res_obj;
         }
@@ -214,7 +221,7 @@ class Dj_App_Core_Lib_Csv
             $mk_res_obj = Dj_App_File_Util::mkdir($dir);
 
             if ($mk_res_obj->isError()) {
-                throw new Dj_App_Exception('Failed to create directory', [ 'code' => 'app.core.lib.csv.write_csv.mkdir_failed', 'dir' => $dir, ]);
+                throw new Dj_App_Exception('Failed to create directory', [ 'code' => 'app.core.lib.csv.write.mkdir_failed', 'dir' => $dir, ]);
             }
 
             // The header read + append must happen under ONE lock — an atomic
@@ -227,13 +234,13 @@ class Dj_App_Core_Lib_Csv
             $fp = fopen($csv_file, $mode);
 
             if (empty($fp)) {
-                throw new Dj_App_Exception('Failed to open file', [ 'code' => 'app.core.lib.csv.write_csv.open_failed', 'file' => $csv_file, ]);
+                throw new Dj_App_Exception('Failed to open file', [ 'code' => 'app.core.lib.csv.write.open_failed', 'file' => $csv_file, ]);
             }
 
             $lock_res = flock($fp, LOCK_EX);
 
             if (empty($lock_res)) {
-                throw new Dj_App_Exception('Failed to lock file', [ 'code' => 'app.core.lib.csv.write_csv.lock_failed', 'file' => $csv_file, ]);
+                throw new Dj_App_Exception('Failed to lock file', [ 'code' => 'app.core.lib.csv.write.lock_failed', 'file' => $csv_file, ]);
             }
 
             $file_stats = fstat($fp);
@@ -246,7 +253,7 @@ class Dj_App_Core_Lib_Csv
             if (empty($columns)) {
                 if (!empty($file_size)) {
                     fseek($fp, 0);
-                    $header_row = $this->getCsvRow($fp);
+                    $header_row = $this->getRow($fp);
 
                     if (!empty($header_row)) {
                         $columns = Dj_App_String_Util::trim($header_row);
@@ -255,13 +262,20 @@ class Dj_App_Core_Lib_Csv
                     $first_row = reset($rows);
                     $columns = array_keys($first_row);
                 }
+
+                // No header to take the columns from (an existing file whose header cannot be
+                // read, or a first row with no keys): every row would land under no column,
+                // so the write is refused before anything is written.
+                if (empty($columns)) {
+                    throw new Dj_App_Exception('No columns to write the rows under', [ 'code' => 'app.core.lib.csv.write.no_columns', 'file' => $csv_file, ]);
+                }
             }
 
             if (empty($file_size)) {
-                $put_res = $this->putCsvRow($fp, $columns);
+                $put_res = $this->putRow($fp, $columns);
 
                 if (empty($put_res)) {
-                    throw new Dj_App_Exception('Failed to write CSV header', [ 'code' => 'app.core.lib.csv.write_csv.header_failed', 'file' => $csv_file, ]);
+                    throw new Dj_App_Exception('Failed to write CSV header', [ 'code' => 'app.core.lib.csv.write.header_failed', 'file' => $csv_file, ]);
                 }
             }
 
@@ -274,10 +288,10 @@ class Dj_App_Core_Lib_Csv
                     $values[] = $val;
                 }
 
-                $put_res = $this->putCsvRow($fp, $values);
+                $put_res = $this->putRow($fp, $values);
 
                 if (empty($put_res)) {
-                    throw new Dj_App_Exception('Failed to write CSV row', [ 'code' => 'app.core.lib.csv.write_csv.row_failed', 'file' => $csv_file, ]);
+                    throw new Dj_App_Exception('Failed to write CSV row', [ 'code' => 'app.core.lib.csv.write.row_failed', 'file' => $csv_file, ]);
                 }
             }
 
@@ -301,7 +315,7 @@ class Dj_App_Core_Lib_Csv
                 if (empty($is_closed) && $res_obj->isSuccess()) {
                     $res_obj->status(false);
                     $res_obj->msg = 'Failed to close file';
-                    $res_obj->code('app.core.lib.csv.write_csv.close_failed');
+                    $res_obj->code('app.core.lib.csv.write.close_failed');
                 }
             }
         }
