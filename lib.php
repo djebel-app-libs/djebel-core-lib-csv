@@ -22,6 +22,13 @@ class Dj_App_Core_Lib_Csv
     // Empty escape = pure RFC-4180 quoting and no PHP 8.4 escape-param deprecation.
     const CSV_ESCAPE = '';
 
+    // The byte order mark Excel needs to read a CSV as UTF-8 rather than the system code page.
+    const UTF8_BOM = "\xEF\xBB\xBF";
+
+    // A text cell starting with one of these runs as a formula when the file is opened in a
+    // spreadsheet (Excel, LibreOffice, Google Sheets).
+    const FORMULA_PREFIXES = [ '=', '+', '-', '@', "\t", "\r", ];
+
     /**
      * The lib's one instance.
      * @return Dj_App_Core_Lib_Csv
@@ -38,22 +45,66 @@ class Dj_App_Core_Lib_Csv
     }
 
     /**
-     * Write a row to a CSV handle with the lib's separators.
+     * Write a row to a CSV handle with the lib's separators. A cell under a key named in
+     * formula_safe_keys that starts with one of FORMULA_PREFIXES is written with a leading
+     * apostrophe, so a spreadsheet shows it as text instead of running it. Opt-in, for the
+     * cells a person typed: a CSV that code reads back would keep the apostrophe in its value,
+     * and a number such as -12.50 would stop being one.
      * @param resource $handle File handle from fopen
      * @param array $row
+     * @param array $extra_opts formula_safe_keys: the row keys (column positions for a list
+     *                          row) whose cells are escaped
      * @return int|false Bytes written, false on failure.
      */
-    public function putRow($handle, $row)
+    public function putRow($handle, $row, $extra_opts = [])
     {
+        $cells = $row;
+        $formula_safe_keys = empty($extra_opts['formula_safe_keys']) ? [] : $extra_opts['formula_safe_keys'];
+
+        foreach ($formula_safe_keys as $cell_key) {
+            // isset() on the first character: false for a missing key, an empty string and
+            // anything that is not a string, none of which a spreadsheet would run.
+            if (isset($cells[$cell_key][0]) && in_array($cells[$cell_key][0], self::FORMULA_PREFIXES)) {
+                $cells[$cell_key] = "'" . $cells[$cell_key];
+            }
+        }
+
         $result = fputcsv(
             $handle,
-            $row,
+            $cells,
             self::CSV_SEPARATOR,
             self::CSV_ENCLOSURE,
             self::CSV_ESCAPE
         );
 
         return $result;
+    }
+
+    /**
+     * A row with the UTF-8 byte order mark taken off the front of its first cell, for a
+     * header row: the mark a CSV made for Excel starts with is not part of the first column's
+     * name.
+     * @param array $row
+     * @return array
+     */
+    public function removeBom($row)
+    {
+        $cells = $row;
+        $first_key = array_key_first($cells);
+
+        // An empty row has no first cell.
+        if (is_null($first_key)) {
+            return $cells;
+        }
+
+        $first_cell = $cells[$first_key];
+        $bom_size = strlen(self::UTF8_BOM);
+
+        if (is_string($first_cell) && strncmp($first_cell, self::UTF8_BOM, $bom_size) == 0) {
+            $cells[$first_key] = substr($first_cell, $bom_size);
+        }
+
+        return $cells;
     }
 
     /**
@@ -146,7 +197,7 @@ class Dj_App_Core_Lib_Csv
 
                 // first row is the header → use its values as the keys, then skip it
                 if (empty($headers)) {
-                    $headers = $row;
+                    $headers = $this->removeBom($row);
                     continue;
                 }
 
@@ -210,16 +261,20 @@ class Dj_App_Core_Lib_Csv
      *   - 'append'  => 1|0    1 (default) appends; 0 overwrites the file from scratch.
      *   - 'columns' => array  explicit header (overrides the data); also lets an
      *                         empty result still write a header-only CSV.
+     *   - 'formula_safe_keys' => array  the columns whose cells putRow() escapes as text.
+     *   - 'bom'     => 1|0    1 starts a file this call begins with UTF8_BOM, so Excel reads
+     *                         it as UTF-8; an append to a file that has rows adds none.
      *
-     * Locked LOCK_EX for the whole write.
+     * An existing file's header is read without a leading UTF8_BOM, so appended rows line
+     * up under its real first column. Locked LOCK_EX for the whole write.
      *
      * A failure's code names the step that refused, `app.core.lib.csv.write.*`:
-     * nothing_to_write, mkdir_failed, open_failed, lock_failed, no_columns, header_failed,
-     * row_failed, close_failed.
+     * nothing_to_write, mkdir_failed, open_failed, lock_failed, no_columns, bom_failed,
+     * header_failed, row_failed, close_failed.
      *
      * @param string $csv_file Absolute CSV file location
      * @param array $rows Array of associative rows; their keys become the header when no 'columns'
-     * @param array $extra_opts ['append' => 1|0, 'columns' => array]
+     * @param array $extra_opts ['append' => 1|0, 'columns' => array, 'formula_safe_keys' => array, 'bom' => 1|0]
      * @return Dj_App_Result
      */
     public function write($csv_file, $rows, $extra_opts = [])
@@ -228,6 +283,8 @@ class Dj_App_Core_Lib_Csv
 
         $columns = empty($extra_opts['columns']) ? [] : $extra_opts['columns'];
         $append = !isset($extra_opts['append']) || !empty($extra_opts['append']);
+        $formula_safe_keys = empty($extra_opts['formula_safe_keys']) ? [] : $extra_opts['formula_safe_keys'];
+        $is_bom_wanted = !empty($extra_opts['bom']);
 
         // no rows to take a header from AND no empty-rows fallback columns → nothing to write
         if (empty($rows) && empty($columns)) {
@@ -279,6 +336,7 @@ class Dj_App_Core_Lib_Csv
                     $header_row = $this->getRow($fp);
 
                     if (!empty($header_row)) {
+                        $header_row = $this->removeBom($header_row);
                         $columns = Dj_App_String_Util::trim($header_row);
                     }
                 } elseif (!empty($rows)) {
@@ -295,12 +353,27 @@ class Dj_App_Core_Lib_Csv
             }
 
             if (empty($file_size)) {
+                if ($is_bom_wanted) {
+                    $bom_size = strlen(self::UTF8_BOM);
+                    $bom_written = fwrite($fp, self::UTF8_BOM);
+
+                    if ($bom_written != $bom_size) {
+                        throw new Dj_App_Exception('Failed to write the byte order mark', [ 'code' => 'app.core.lib.csv.write.bom_failed', 'file' => $csv_file, ]);
+                    }
+                }
+
                 $put_res = $this->putRow($fp, $columns);
 
                 if (empty($put_res)) {
                     throw new Dj_App_Exception('Failed to write CSV header', [ 'code' => 'app.core.lib.csv.write.header_failed', 'file' => $csv_file, ]);
                 }
             }
+
+            // Each row goes out as a list in column order, so the columns to escape are named
+            // by their positions; a header with a repeated name keeps every column that way.
+            $formula_safe_columns = array_intersect($columns, $formula_safe_keys);
+            $formula_safe_positions = array_keys($formula_safe_columns);
+            $row_opts = [ 'formula_safe_keys' => $formula_safe_positions, ];
 
             foreach ($rows as $row) {
                 $values = [];
@@ -311,7 +384,7 @@ class Dj_App_Core_Lib_Csv
                     $values[] = $val;
                 }
 
-                $put_res = $this->putRow($fp, $values);
+                $put_res = $this->putRow($fp, $values, $row_opts);
 
                 if (empty($put_res)) {
                     throw new Dj_App_Exception('Failed to write CSV row', [ 'code' => 'app.core.lib.csv.write.row_failed', 'file' => $csv_file, ]);

@@ -670,6 +670,95 @@ class Dj_App_Core_Lib_Csv_Test extends TestCase
         $this->assertInstanceOf(Dj_App_Core_Lib_Csv::class, $first_obj);
         $this->assertSame($first_obj, $second_obj);
     }
+
+    /**
+     * Pins that a cell named in formula_safe_keys and starting with a character a spreadsheet
+     * runs as a formula is written with a leading apostrophe, and that every other cell, a
+     * number such as -12.50 in an unnamed column included, is written as given.
+     */
+    public function testPutRowEscapesOnlyTheFormulaSafeKeys()
+    {
+        $csv_obj = Dj_App_Core_Lib_Csv::getInstance();
+        $fp = fopen('php://memory', 'w+b');
+
+        $this->assertIsResource($fp, 'Failed to open a memory stream');
+
+        $cells = [
+            'title' => '=1+2',
+            'notes' => '@SUM(A1)',
+            'vendor' => 'Shell',
+            'amount' => '-12.50',
+            'code' => '=FIXED',
+        ];
+
+        $put_opts = [ 'formula_safe_keys' => [ 'title', 'notes', 'vendor', ], ];
+        $row_size = $csv_obj->putRow($fp, $cells, $put_opts);
+
+        $this->assertNotEmpty($row_size, 'the row is written');
+
+        $is_rewound = rewind($fp);
+        $written_row = $csv_obj->getRow($fp);
+        $is_closed = fclose($fp);
+
+        $this->assertTrue($is_rewound && $is_closed, 'the memory stream is rewound and closed');
+        $this->assertSame([ "'=1+2", "'@SUM(A1)", 'Shell', '-12.50', '=FIXED', ], $written_row, 'only the named text cells get the apostrophe');
+    }
+
+    /**
+     * Pins write() passing formula_safe_keys on to each row, and its bom option putting the
+     * UTF-8 byte order mark ahead of the header of a fresh file, so Excel reads it as UTF-8.
+     */
+    public function testWriteEscapesFormulaSafeKeysAndStartsWithTheBom()
+    {
+        $csv_obj = Dj_App_Core_Lib_Csv::getInstance();
+        $csv_file = $this->test_dir . '/export.csv';
+
+        $rows = [
+            [ 'date' => '2026-03-02', 'title' => '+cmd', 'amount' => '-5', ],
+        ];
+
+        $write_opts = [ 'formula_safe_keys' => [ 'title', ], 'bom' => 1, ];
+        $write_res_obj = $csv_obj->write($csv_file, $rows, $write_opts);
+
+        $this->assertTrue($write_res_obj->isSuccess(), 'the file is written');
+
+        $lines = $this->readLines($csv_file);
+
+        $this->assertSame(Dj_App_Core_Lib_Csv::UTF8_BOM . 'date,title,amount', $lines[0], 'the header follows the byte order mark');
+        $this->assertSame("2026-03-02,'+cmd,-5", $lines[1], 'the named cell is escaped and the number is not');
+    }
+
+    /**
+     * Pins that a file starting with the UTF-8 byte order mark reads back with its real first
+     * column name, and that a write appending to it lines up under that header: the mark is
+     * not part of the name, and a CSV made for Excel carries it.
+     */
+    public function testReadAndAppendIgnoreALeadingBom()
+    {
+        $csv_obj = Dj_App_Core_Lib_Csv::getInstance();
+        $csv_file = $this->test_dir . '/with_bom.csv';
+        $csv_body = Dj_App_Core_Lib_Csv::UTF8_BOM . "date,amount\n2026-01-01,10\n";
+        $write_res_obj = Dj_App_File_Util::write($csv_file, $csv_body);
+
+        $this->assertTrue($write_res_obj->isSuccess(), 'the fixture file is written');
+
+        $append_rows = [
+            [ 'amount' => '20', 'date' => '2026-01-02', ],
+        ];
+
+        $append_res_obj = $csv_obj->write($csv_file, $append_rows);
+        $read_res_obj = $csv_obj->read($csv_file);
+
+        $this->assertTrue($append_res_obj->isSuccess(), 'the row is appended');
+        $this->assertTrue($read_res_obj->isSuccess(), 'the file reads back');
+
+        $expected_rows = [
+            [ 'date' => '2026-01-01', 'amount' => '10', ],
+            [ 'date' => '2026-01-02', 'amount' => '20', ],
+        ];
+
+        $this->assertSame($expected_rows, $read_res_obj->records, 'the first column is date, and the appended row lines up under it');
+    }
 }
 
 /**

@@ -72,20 +72,24 @@ written empty, an extra key is dropped, key order never matters.
 |---|---|---|
 | `append` | `1` | `0` overwrites the file from scratch. |
 | `columns` | from the data | Explicit header; also lets empty `$rows` write a header-only file. |
+| `formula_safe_keys` | none | The columns whose cells are escaped as text (see `putRow()`). |
+| `bom` | `0` | `1` starts a file this call begins with `UTF8_BOM`, so Excel reads it as UTF-8. |
 
 The target directory is created when missing. No rows AND no columns answers an
-error Result without touching the disk.
+error Result without touching the disk. An existing file's header is read without a leading
+`UTF8_BOM`, so appended rows line up under its real first column.
 
 A failed write's code names the step: `app.core.lib.csv.write.` followed by
 `nothing_to_write`, `mkdir_failed`, `open_failed`, `lock_failed`, `no_columns` (no explicit
-columns and no header to take them from, so nothing is written), `header_failed`,
+columns and no header to take them from, so nothing is written), `bom_failed`, `header_failed`,
 `row_failed` or `close_failed` (a close that failed after the rows were written, so the last of
 them may not be on disk).
 
 ### `read($file)`
 
 The inverse: reads a whole CSV into assoc rows keyed by its header row, every cell
-trimmed and a short row filled with `''`. Accepts a file (read row by row under a
+trimmed, a short row filled with `''`, and a leading `UTF8_BOM` kept out of the first
+column's name. Accepts a file (read row by row under a
 shared lock, so memory holds the rows and never a second copy of the file) or an
 already-open stream (borrowed — left open). Answers a `Dj_App_Result` with the rows in
 `->records`: `[]` for a file that holds no more than its header, and `[]` on any failure,
@@ -94,12 +98,24 @@ so a short read is never taken for a whole file.
 A failed read's code names the step: `app.core.lib.csv.read.` followed by `not_found`,
 `open_failed`, `lock_failed` or `read_failed` (the read stopped before the end of the file).
 
-### `putRow($handle, $row)` / `getRow($handle, $length = 0)`
+### `putRow($handle, $row, $extra_opts = [])` / `getRow($handle, $length = 0)`
 
 Single-row `fputcsv`/`fgetcsv` wrappers with the lib's separators
 (`,` / `"` / empty escape — pure RFC-4180 quoting, no PHP 8.4 deprecation).
 `getRow()` skips blank lines, so neither `read()` nor an append reads one as a row
 or as the header; it answers `false` at the end of the file and on a read error.
+
+`putRow()`'s `formula_safe_keys` names the row keys (column positions for a list row) whose
+cells are text a person typed: one starting with `=`, `+`, `-`, `@`, a tab or a carriage return
+(`FORMULA_PREFIXES`) is written with a leading `'`, so Excel, LibreOffice and Google Sheets show
+it instead of running it. Opt-in: a CSV that code reads back keeps the `'` in its value, and a
+number such as `-12.50` would stop being one.
+
+```php
+$csv_obj->putRow($fp, $cells, [ 'formula_safe_keys' => [ 'title', 'notes', ], ]);
+```
+
+`removeBom($row)` answers a header row without the `UTF8_BOM` a file made for Excel starts with.
 
 ## Tests
 
