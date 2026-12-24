@@ -1,10 +1,10 @@
 <?php
 /*
-lib_id: djebel-core-lib-csv
-lib_name: Djebel Core CSV
-version: 1.0.0
-description: Assoc-row CSV reading and writing — row KEYS carry the schema, appended rows align to the on-disk header, and every write holds LOCK_EX.
-min_php_ver: 7.4
+dj_lib_id: djebel-core-lib-csv
+dj_lib_name: Djebel Core CSV
+dj_version: 1.0.0
+dj_description: Assoc-row CSV reading and writing — row KEYS carry the schema, appended rows align to the on-disk header, and every write holds LOCK_EX.
+dj_min_php_ver: 7.4
 */
 
 // Not a plugin — it registers no hooks. Depends on Dj_App_File_Util, Dj_App_String_Util,
